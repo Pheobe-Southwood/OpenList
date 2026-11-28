@@ -288,6 +288,13 @@ func (d *BaiduNetdisk) Put(ctx context.Context, dstDir model.Obj, stream model.F
 			return fileToObj(precreateResp.File), nil
 		}
 	}
+	// Wait before the actual upload so that the bulk traffic of receiving the
+	// file (ingress) and uploading it (egress) is separated in time. This keeps
+	// a VPS from showing simultaneous upload/download traffic, which some
+	// providers treat as peer-to-peer or relay traffic.
+	if err := d.waitBeforeUpload(ctx, streamSize); err != nil {
+		return nil, err
+	}
 	ensureUploadURL := func() {
 		if precreateResp.UploadURL != "" {
 			return
@@ -390,6 +397,25 @@ uploadLoop:
 	// 上传成功清理进度
 	base.SaveUploadProgress(d, nil, d.AccessToken, contentMd5)
 	return fileToObj(newFile), nil
+}
+
+// waitBeforeUpload delays the upload start according to the storage settings.
+// It is a no-op when the delay is disabled or the file is smaller than the
+// configured threshold.
+func (d *BaiduNetdisk) waitBeforeUpload(ctx context.Context, size int64) error {
+	if d.UploadDelay <= 0 || (d.UploadDelayMinSize > 0 && size < d.UploadDelayMinSize) {
+		return nil
+	}
+	delay := time.Duration(d.UploadDelay) * time.Second
+	log.Infof("baidu netdisk: wait %v before uploading a file of %d bytes", delay, size)
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 // precreate 执行预上传操作，支持首次上传和 uploadid 过期重试

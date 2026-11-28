@@ -26,6 +26,8 @@ type Addition struct {
 	CustomUploadPartSize  int64  `json:"custom_upload_part_size" type:"number" default:"0" help:"0 for auto"`
 	LowBandwithUploadMode bool   `json:"low_bandwith_upload_mode" default:"false"`
 	OnlyListVideoFile     bool   `json:"only_list_video_file" default:"false"`
+	UploadDelay           int    `json:"upload_delay" type:"number" default:"0" help:"seconds to wait after the file is fully received before starting the upload, 0 to disable"`
+	UploadDelayMinSize    int64  `json:"upload_delay_min_size" type:"number" default:"0" help:"only delay files not smaller than this size in bytes, 0 to apply to all files"`
 }
 
 const (
